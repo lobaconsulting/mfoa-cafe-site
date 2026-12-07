@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /* --------------------------------------------------------------------------
    Données de la maison
@@ -11,27 +11,16 @@ const NAV = [
   { id: 'lieu', label: 'Nous trouver', index: '04' },
 ]
 
-const MARQUEE = [
-  'Torréfaction locale, chaque mardi',
-  'Brunch servi jusqu’à 15 h',
-  'Grains d’Éthiopie & du Kivu',
-  'Wi-Fi et prises à chaque table',
-  'Sans réservation le matin',
-]
-
 const SPECIALTIES = [
   {
-    num: '01',
     name: 'Espresso du jour',
     desc: 'Un lot unique, moulu à la commande. Court, dense, avec une pointe d’agrume quand le grain est d’Éthiopie.',
   },
   {
-    num: '02',
     name: 'Filtre lent, V60',
     desc: 'Quatre minutes d’infusion pour un café long et clair. C’est la tasse qu’on prend quand on reste un moment.',
   },
   {
-    num: '03',
     name: 'Latte signature Mfoa',
     desc: 'Lait entier, sirop de canne très léger, cannelle de Ceylan. Le nôtre, celui qu’on ne retrouve pas ailleurs.',
   },
@@ -81,31 +70,21 @@ const MENU = [
   },
 ]
 
-const STATS = [
-  { value: '2019', label: 'Ouverture rue des Manguiers' },
-  { value: '3', label: 'Origines en rotation' },
-  { value: '100 %', label: 'Torréfié à Brazzaville' },
-  { value: '12 h', label: 'De service par jour' },
-]
-
 const VOICES = [
   {
     text: 'Le seul endroit où je peux travailler deux heures sans qu’on me presse de partir. Le filtre du matin est une merveille.',
     name: 'Nadia M.',
     role: 'Architecte, Bacongo',
-    initials: 'NM',
   },
   {
     text: 'On y va le samedi en famille. Les enfants prennent les pancakes, moi le plantain. Personne ne repart mécontent.',
     name: 'Patrick O.',
     role: 'Enseignant, Poto-Poto',
-    initials: 'PO',
   },
   {
     text: 'J’ai retrouvé un vrai café de spécialité à deux pas du marché. Le latte est meilleur que dans la plupart des capitales où j’ai vécu.',
     name: 'Awa K.',
     role: 'Consultante, en mission à Brazzaville',
-    initials: 'AK',
   },
 ]
 
@@ -144,15 +123,6 @@ function IconPin({ className }) {
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" />
       <circle cx="12" cy="10" r="2.5" />
-    </svg>
-  )
-}
-
-function IconClock({ className }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7.5V12l3 1.8" />
     </svg>
   )
 }
@@ -226,14 +196,57 @@ export default function App() {
   const scrolled = useScrolled()
   const [navOpen, setNavOpen] = useState(false)
   const [activeCategory, setActiveCategory] = useState(MENU[0].id)
+  const burgerRef = useRef(null)
+  const panelRef = useRef(null)
+  const navWasOpen = useRef(false)
 
   useReveal()
 
   useEffect(() => {
-    if (!navOpen) return
+    if (!navOpen) {
+      // On ne rend le focus au bouton que si le panneau vient d'être refermé :
+      // au premier rendu, voler le focus serait déroutant.
+      if (navWasOpen.current) {
+        navWasOpen.current = false
+        burgerRef.current?.focus()
+      }
+      return
+    }
+
+    navWasOpen.current = true
+
+    // La visibilité du panneau bascule en début de transition : on attend
+    // une image pour que le premier lien soit réellement focusable.
+    const raf = requestAnimationFrame(() => {
+      panelRef.current?.querySelector('a[href]')?.focus()
+    })
 
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') setNavOpen(false)
+      if (event.key === 'Escape') {
+        setNavOpen(false)
+        return
+      }
+      if (event.key !== 'Tab') return
+
+      // Le panneau couvre la page : la tabulation tourne entre l'en-tête
+      // (marque, bouton) et les liens du panneau, sans filer derrière.
+      const focusables = [
+        ...document.querySelectorAll(
+          '.site-header a[href], .site-header button, #menu-mobile a[href]',
+        ),
+      ].filter((el) => el.getClientRects().length > 0)
+      if (focusables.length === 0) return
+
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     const onResize = () => {
       if (window.innerWidth >= 992) setNavOpen(false)
@@ -244,6 +257,7 @@ export default function App() {
     document.body.style.overflow = 'hidden'
 
     return () => {
+      cancelAnimationFrame(raf)
       document.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('resize', onResize)
       document.body.style.overflow = ''
@@ -289,13 +303,14 @@ export default function App() {
           </nav>
 
           <div className="header__actions">
-            <a className="btn header__cta" href={WHATSAPP} target="_blank" rel="noreferrer">
+            <a className="btn btn--sm header__cta" href={WHATSAPP} target="_blank" rel="noreferrer">
               <IconWhatsApp className="btn__icon" />
               Réserver
             </a>
             <button
               className="burger"
               type="button"
+              ref={burgerRef}
               aria-expanded={navOpen}
               aria-controls="menu-mobile"
               aria-label={navOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
@@ -310,7 +325,7 @@ export default function App() {
       </header>
 
       {/* Panneau de navigation mobile */}
-      <div className="nav-panel" id="menu-mobile" data-open={navOpen}>
+      <div className="nav-panel" id="menu-mobile" data-open={navOpen} ref={panelRef}>
         <ul className="nav-panel__list">
           {NAV.map((item) => (
             <li key={item.id}>
@@ -331,14 +346,24 @@ export default function App() {
         </div>
       </div>
 
-      <main id="contenu">
+      <main id="contenu" inert={navOpen}>
         {/* -------------------------------------------------------------- Héros */}
         <section className="hero" id="haut">
-          <div className="shell hero__grid">
-            <div className="hero__copy">
-              <p className="eyebrow">Poto-Poto · Brazzaville</p>
+          <div className="hero__bg" aria-hidden="true">
+            <img
+              src="/images/hero.jpg"
+              width="1000"
+              height="1333"
+              alt=""
+              fetchPriority="high"
+            />
+          </div>
 
-              <h1 className="display hero__title">
+          <div className="hero__inner">
+            <div className="hero__copy">
+              <p className="hero__place">42 avenue de la Paix — Poto-Poto, Brazzaville</p>
+
+              <h1 className="hero__title">
                 Ici, le café prend <em>son temps</em>.
               </h1>
 
@@ -348,77 +373,71 @@ export default function App() {
               </p>
 
               <div className="hero__actions">
-                <a className="btn" href="#carte">
+                <a className="btn btn--light" href="#carte">
                   Voir la carte
                   <IconArrow className="btn__icon" />
                 </a>
-                <a className="btn btn--ghost" href={WHATSAPP} target="_blank" rel="noreferrer">
+                <a className="btn btn--outline-light" href={WHATSAPP} target="_blank" rel="noreferrer">
                   <IconWhatsApp className="btn__icon" />
                   Réserver une table
                 </a>
               </div>
+            </div>
 
-              <ul className="hero__meta">
+            <div className="hero__foot">
+              <ul className="hero__facts">
                 <li>Ouvert 7 h – 19 h</li>
                 <li>Brunch jusqu’à 15 h</li>
                 <li>Torréfié sur place</li>
               </ul>
-            </div>
-
-            <div className="hero__media">
-              <div className="hero__frame">
-                <img
-                  className="hero__img"
-                  src="/images/hero.jpg"
-                  width="1000"
-                  height="1448"
-                  alt="Salle du café Mfoa : murs terracotta, chaises en rotin et grandes plantes, un barista travaille derrière le comptoir."
-                  fetchPriority="high"
-                />
-              </div>
-              <p className="hero__seal">
-                <IconBean />
-                Torréfié ici · Poto-Poto
-              </p>
+              <p className="hero__since">Depuis 2019</p>
             </div>
           </div>
         </section>
 
-        {/* ------------------------------------------------------------ Bandeau */}
-        <div className="marquee" aria-hidden="true">
-          <div className="marquee__track">
-            <div className="marquee__group">
-              {MARQUEE.map((item) => (
-                <span className="marquee__item" key={item}>
-                  {item}
-                </span>
-              ))}
+        {/* ------------------------------------------------------ Bandeau service */}
+        <div className="ledger">
+          <div className="shell ledger__grid">
+            <div className="ledger__item">
+              <p className="ledger__key">Torréfaction</p>
+              <p className="ledger__val">Chaque mardi, dans l’arrière-cour.</p>
             </div>
-            <div className="marquee__group">
-              {MARQUEE.map((item) => (
-                <span className="marquee__item" key={`bis-${item}`}>
-                  {item}
-                </span>
-              ))}
+            <div className="ledger__item">
+              <p className="ledger__key">Brunch</p>
+              <p className="ledger__val">Tous les jours, jusqu’à 15 h.</p>
+            </div>
+            <div className="ledger__item">
+              <p className="ledger__key">Le lieu</p>
+              <p className="ledger__val">Poto-Poto, avenue de la Paix.</p>
+            </div>
+            <div className="ledger__item">
+              <p className="ledger__key">Nous joindre</p>
+              <p className="ledger__val">
+                <a href={WHATSAPP} target="_blank" rel="noreferrer">
+                  WhatsApp, réponse dans l’heure.
+                </a>
+              </p>
             </div>
           </div>
         </div>
 
         {/* ------------------------------------------------------------- Le café */}
-        <section className="section" id="cafe" aria-labelledby="cafe-title">
+        <section className="section cafe" id="cafe" aria-labelledby="cafe-title">
           <div className="shell cafe__grid">
             <div className="cafe__intro reveal">
-              <p className="eyebrow">Le café</p>
               <h2 className="display section-title" id="cafe-title">
                 Trois façons de boire notre grain.
               </h2>
-              <p className="lead">
+
+              <p className="cafe__opening">
                 Nous torréfions par petits lots, chaque mardi, dans l’arrière-cour. Ce que vous buvez
                 cette semaine était encore vert il y a dix jours.
               </p>
+
               <blockquote className="cafe__quote">
-                « Un bon café ne se presse pas. Ni le grain, ni la tasse, ni la personne qui la boit. »
+                Un bon café ne se presse pas. Ni le grain, ni la tasse, ni la personne qui la boit.
               </blockquote>
+
               <a className="link-arrow" href="#carte">
                 Voir toute la carte
                 <IconArrow />
@@ -427,8 +446,7 @@ export default function App() {
 
             <div className="specialties reveal" style={{ '--delay': '120ms' }}>
               {SPECIALTIES.map((item) => (
-                <article className="specialty" key={item.num}>
-                  <span className="specialty__num">{item.num}</span>
+                <article className="specialty" key={item.name}>
                   <h3 className="specialty__name">{item.name}</h3>
                   <p className="specialty__desc">{item.desc}</p>
                 </article>
@@ -438,96 +456,97 @@ export default function App() {
         </section>
 
         {/* ------------------------------------------------------------ La carte */}
-        <section className="section menu" id="carte" aria-labelledby="carte-title">
+        <section className="menu" id="carte" aria-labelledby="carte-title">
+          <div className="menu__bg" aria-hidden="true">
+            <img src="/images/brunch.jpg" width="1000" height="1000" alt="" loading="lazy" />
+          </div>
+
           <div className="shell">
-            <div className="section-head reveal">
-              <div>
-                <p className="eyebrow">La carte</p>
+            <div className="menu__sheet">
+              <header className="menu__head reveal">
                 <h2 className="display section-title" id="carte-title">
                   Ce qu’on sert, et à quel prix.
                 </h2>
-              </div>
-              <p className="lead">
-                Prix en francs CFA, service compris. La carte suit les arrivages : certains plats
-                disparaissent une semaine, puis reviennent.
-              </p>
-            </div>
-
-            <div className="tabs reveal" role="tablist" aria-label="Catégories de la carte">
-              {MENU.map((category, index) => (
-                <button
-                  key={category.id}
-                  className="tab"
-                  type="button"
-                  role="tab"
-                  id={`tab-${category.id}`}
-                  aria-selected={activeCategory === category.id}
-                  aria-controls={`panel-${category.id}`}
-                  tabIndex={activeCategory === category.id ? 0 : -1}
-                  onClick={() => setActiveCategory(category.id)}
-                  onKeyDown={(event) => handleTabKey(event, index)}
-                >
-                  {category.label}
-                  <span className="tab__count">{category.items.length}</span>
-                </button>
-              ))}
-            </div>
-
-            <div
-              className="menu__panel"
-              role="tabpanel"
-              id={`panel-${activeMenu.id}`}
-              aria-labelledby={`tab-${activeMenu.id}`}
-              tabIndex={0}
-            >
-              <p className="menu__note">{activeMenu.note}</p>
-
-              <ul className="menu__list" key={activeMenu.id}>
-                {activeMenu.items.map((item) => (
-                  <li className="menu__item" key={item.name}>
-                    <h3 className="menu__name">{item.name}</h3>
-                    <span className="menu__dots" aria-hidden="true" />
-                    <p className="menu__price">
-                      {formatPrice(item.price)}
-                      <small>FCFA</small>
-                    </p>
-                    <p className="menu__desc">{item.desc}</p>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="menu__foot">
-                <p>
-                  Allergies ou régime particulier ? Dites-le nous, la cuisine s’adapte presque toujours.
+                <p className="lead">
+                  Prix en francs CFA, service compris. La carte suit les arrivages : certains plats
+                  disparaissent une semaine, puis reviennent.
                 </p>
-                <a className="btn btn--ghost" href={WHATSAPP} target="_blank" rel="noreferrer">
-                  <IconWhatsApp className="btn__icon" />
-                  Demander la carte du jour
-                </a>
+              </header>
+
+              <div className="tabs reveal" role="tablist" aria-label="Catégories de la carte">
+                {MENU.map((category, index) => (
+                  <button
+                    key={category.id}
+                    className="tab"
+                    type="button"
+                    role="tab"
+                    id={`tab-${category.id}`}
+                    aria-selected={activeCategory === category.id}
+                    aria-controls={`panel-${category.id}`}
+                    tabIndex={activeCategory === category.id ? 0 : -1}
+                    onClick={() => setActiveCategory(category.id)}
+                    onKeyDown={(event) => handleTabKey(event, index)}
+                  >
+                    {category.label}
+                    <span className="tab__count">{category.items.length}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className="menu__panel"
+                role="tabpanel"
+                id={`panel-${activeMenu.id}`}
+                aria-labelledby={`tab-${activeMenu.id}`}
+                tabIndex={0}
+              >
+                <p className="menu__note">{activeMenu.note}</p>
+
+                <ul className="menu__list" key={activeMenu.id}>
+                  {activeMenu.items.map((item) => (
+                    <li className="menu__item" key={item.name}>
+                      <h3 className="menu__name">{item.name}</h3>
+                      <span className="menu__dots" aria-hidden="true" />
+                      <p className="menu__price">
+                        {formatPrice(item.price)}
+                        <small>FCFA</small>
+                      </p>
+                      <p className="menu__desc">{item.desc}</p>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="menu__foot">
+                  <p>
+                    Allergies ou régime particulier ? Dites-le nous, la cuisine s’adapte presque
+                    toujours.
+                  </p>
+                  <a className="btn btn--ghost" href={WHATSAPP} target="_blank" rel="noreferrer">
+                    <IconWhatsApp className="btn__icon" />
+                    Demander la carte du jour
+                  </a>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ Galerie */}
-        <section className="section" aria-labelledby="galerie-title">
+        <section className="section spread" aria-labelledby="galerie-title">
           <div className="shell">
-            <div className="section-head reveal">
-              <div>
-                <p className="eyebrow">En images</p>
-                <h2 className="display section-title" id="galerie-title">
-                  Ce qui sort de la cuisine.
-                </h2>
-              </div>
+            <div className="spread__head reveal">
+              <h2 className="display section-title" id="galerie-title">
+                Ce qui sort de la cuisine.
+              </h2>
               <p className="lead">
                 Des assiettes franches, des produits du marché, et beaucoup de beurre. Rien de
                 compliqué : c’est justement ce qui prend du temps.
               </p>
             </div>
 
-            <div className="gallery">
-              <figure className="gallery__cell gallery__cell--a reveal">
-                <div className="gallery__item gallery__item--tall">
+            <div className="spread__grid">
+              <figure className="spread__fig spread__fig--a reveal">
+                <div className="spread__frame">
                   <img
                     src="/images/latte.jpg"
                     width="900"
@@ -536,14 +555,13 @@ export default function App() {
                     alt="Un barista verse le lait dans une tasse pour dessiner une rosette de latte art."
                   />
                 </div>
-                <figcaption className="gallery__cap">
-                  <span>Latte signature</span>
-                  <span>Lait entier, cannelle</span>
+                <figcaption className="spread__cap">
+                  <em>Latte signature</em> — lait entier, cannelle de Ceylan
                 </figcaption>
               </figure>
 
-              <figure className="gallery__cell gallery__cell--b reveal" style={{ '--delay': '100ms' }}>
-                <div className="gallery__item">
+              <figure className="spread__fig spread__fig--b reveal" style={{ '--delay': '100ms' }}>
+                <div className="spread__frame">
                   <img
                     src="/images/brunch.jpg"
                     width="1000"
@@ -552,14 +570,13 @@ export default function App() {
                     alt="Assiette de brunch : tartines au levain, avocat, œufs pochés, tomates rôties et plantain grillé, avec un latte."
                   />
                 </div>
-                <figcaption className="gallery__cap">
-                  <span>Le brunch</span>
-                  <span>Servi jusqu’à 15 h</span>
+                <figcaption className="spread__cap">
+                  <em>Le brunch</em> — servi jusqu’à 15 h
                 </figcaption>
               </figure>
 
-              <figure className="gallery__cell gallery__cell--c reveal" style={{ '--delay': '160ms' }}>
-                <div className="gallery__item">
+              <figure className="spread__fig spread__fig--c reveal" style={{ '--delay': '160ms' }}>
+                <div className="spread__frame">
                   <img
                     src="/images/patisserie.jpg"
                     width="1300"
@@ -568,9 +585,8 @@ export default function App() {
                     alt="Comptoir de pâtisseries : croissants, brioches, cookies et tartes aux fruits tropicaux sous cloche."
                   />
                 </div>
-                <figcaption className="gallery__cap">
-                  <span>Le comptoir du matin</span>
-                  <span>Sorties du four à 7 h</span>
+                <figcaption className="spread__cap">
+                  <em>Le comptoir du matin</em> — sorties du four à 7 h
                 </figcaption>
               </figure>
             </div>
@@ -578,8 +594,8 @@ export default function App() {
         </section>
 
         {/* ------------------------------------------------------------ La maison */}
-        <section className="section house" id="maison" aria-labelledby="maison-title">
-          <div className="shell house__grid">
+        <section className="house" id="maison" aria-labelledby="maison-title">
+          <div className="house__grid">
             <div className="house__media reveal">
               <img
                 src="/images/patisserie.jpg"
@@ -591,74 +607,65 @@ export default function App() {
             </div>
 
             <div className="house__copy reveal" style={{ '--delay': '100ms' }}>
-              <p className="eyebrow">La maison</p>
               <h2 className="display section-title" id="maison-title">
                 Une cour, deux manguiers, et beaucoup de patience.
               </h2>
 
               <div className="house__body">
-                <p>
+                <p className="house__opening">
                   Mfoa a ouvert en 2019 dans une ancienne quincaillerie de Poto-Poto. On a gardé les
-                  murs épais, ajouté des tables longues et installé le torréfacteur au fond, là où l’on
-                  peut le voir travailler.
+                  murs épais, ajouté des tables longues et installé le torréfacteur au fond, là où
+                  l’on peut le voir travailler.
                 </p>
                 <p>
-                  Le matin, la salle sent le pain grillé et le café vert qui chauffe. L’après-midi, elle
-                  devient un bureau : <strong>personne ne vous demandera de libérer la table</strong>.
+                  Le matin, la salle sent le pain grillé et le café vert qui chauffe. L’après-midi,
+                  elle devient un bureau : <strong>personne ne vous demandera de libérer la
+                  table</strong>.
                 </p>
                 <p>
-                  Nous achetons une partie de nos fruits au marché Total, à quelques rues d’ici, et nous
-                  formons nos baristas sur place. Le reste, c’est du temps.
+                  Nous achetons une partie de nos fruits au marché Total, à quelques rues d’ici, et
+                  nous formons nos baristas sur place. Le reste, c’est du temps.
                 </p>
               </div>
 
-              <div className="stats">
-                {STATS.map((stat) => (
-                  <div className="stat" key={stat.label}>
-                    <p className="stat__value">{stat.value}</p>
-                    <p className="stat__label">{stat.label}</p>
-                  </div>
-                ))}
-              </div>
+              <p className="house__facts">
+                <span>Depuis 2019</span>
+                <span>3 origines en rotation</span>
+                <span>100 % torréfié à Brazzaville</span>
+                <span>12 h de service par jour</span>
+              </p>
             </div>
           </div>
         </section>
 
         {/* --------------------------------------------------------- Témoignages */}
-        <section className="section voices" aria-labelledby="voix-title">
-          <div className="shell">
-            <div className="section-head reveal">
-              <div>
-                <p className="eyebrow eyebrow--cream">On en parle</p>
-                <h2 className="display section-title" id="voix-title">
-                  Ce qu’on entend à table.
-                </h2>
-              </div>
-              <p className="lead" style={{ color: 'rgba(241, 232, 215, 0.72)' }}>
-                Trois habitués, trois raisons de revenir. Les prénoms sont réels, les rôles aussi.
-              </p>
-            </div>
+        <section className="voices" aria-labelledby="voix-title">
+          <div className="voices__bg" aria-hidden="true">
+            <img src="/images/patisserie.jpg" width="1300" height="975" alt="" loading="lazy" />
+          </div>
 
-            <div className="voices__grid">
-              {VOICES.map((voice, index) => (
+          <div className="shell">
+            <h2 className="display voices__title reveal" id="voix-title">
+              Ce qu’on entend à table.
+            </h2>
+
+            <figure className="voices__lead reveal" style={{ '--delay': '80ms' }}>
+              <blockquote>« {VOICES[0].text} »</blockquote>
+              <figcaption>
+                {VOICES[0].name} — {VOICES[0].role}
+              </figcaption>
+            </figure>
+
+            <div className="voices__more">
+              {VOICES.slice(1).map((voice, index) => (
                 <figure
-                  className="voice reveal"
+                  className="voices__aside reveal"
                   key={voice.name}
                   style={{ '--delay': `${index * 90}ms` }}
                 >
-                  <span className="voice__mark" aria-hidden="true">
-                    “
-                  </span>
-                  <blockquote className="voice__text">{voice.text}</blockquote>
-                  <figcaption className="voice__who">
-                    <span className="voice__initials" aria-hidden="true">
-                      {voice.initials}
-                    </span>
-                    <span>
-                      <span className="voice__name">{voice.name}</span>
-                      <br />
-                      <span className="voice__role">{voice.role}</span>
-                    </span>
+                  <blockquote>« {voice.text} »</blockquote>
+                  <figcaption>
+                    {voice.name} — {voice.role}
                   </figcaption>
                 </figure>
               ))}
@@ -667,15 +674,12 @@ export default function App() {
         </section>
 
         {/* --------------------------------------------------------- Nous trouver */}
-        <section className="section" id="lieu" aria-labelledby="lieu-title">
+        <section className="section visit" id="lieu" aria-labelledby="lieu-title">
           <div className="shell">
-            <div className="section-head reveal">
-              <div>
-                <p className="eyebrow">Nous trouver</p>
-                <h2 className="display section-title" id="lieu-title">
-                  Poto-Poto, avenue de la Paix.
-                </h2>
-              </div>
+            <div className="visit__top reveal">
+              <h2 className="display section-title" id="lieu-title">
+                Poto-Poto, avenue de la Paix.
+              </h2>
               <p className="lead">
                 À cinq minutes du marché Total, à pied. La porte est peinte en vert forêt ; si vous
                 voyez les manguiers, vous y êtes.
@@ -705,9 +709,9 @@ export default function App() {
                     <dd>07:00 – 15:00</dd>
                   </div>
                 </dl>
-                <p style={{ fontSize: '0.8125rem', color: 'var(--ink-mute)' }}>
-                  Dernière commande de cuisine un quart d’heure avant la fermeture. Fermé le 1er janvier
-                  et le 15 août.
+                <p className="visit__fine">
+                  Dernière commande de cuisine un quart d’heure avant la fermeture. Fermé le 1er
+                  janvier et le 15 août.
                 </p>
               </div>
 
@@ -731,19 +735,16 @@ export default function App() {
                   </a>
                 </div>
 
-                <div className="visit__card">
-                  <div>
+                <div className="visit__notes">
+                  <div className="visit__note">
                     <h3>Réserver une table</h3>
                     <p>
-                      Le matin, on s’installe sans réserver. Pour le brunch du week-end, un message la
-                      veille suffit : dites-nous le nombre de personnes et l’heure.
+                      Le matin, on s’installe sans réserver. Pour le brunch du week-end, un message
+                      la veille suffit : dites-nous le nombre de personnes et l’heure.
                     </p>
                   </div>
-                  <div>
-                    <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <IconClock className="btn__icon" style={{ width: '1rem', height: '1rem' }} />
-                      Groupes & événements
-                    </h3>
+                  <div className="visit__note">
+                    <h3>Groupes & événements</h3>
                     <p>
                       La salle du fond accueille jusqu’à 20 personnes, sur demande. Nous privatisons
                       aussi le café certains soirs.
@@ -757,11 +758,18 @@ export default function App() {
       </main>
 
       {/* ------------------------------------------------------------ Pied de page */}
-      <footer className="site-footer">
+      <footer className="site-footer" inert={navOpen}>
+        <div className="footer__bg" aria-hidden="true">
+          <img src="/images/latte.jpg" width="900" height="1200" alt="" loading="lazy" />
+        </div>
+
         <div className="shell">
           <div className="footer__top">
             <div className="footer__brand">
-              <p className="footer__wordmark">Mfoa</p>
+              <p className="footer__wordmark">
+                Mfoa
+                <IconBean className="footer__bean" />
+              </p>
               <p className="footer__tag">
                 Café de spécialité et brunch, torréfiés à Brazzaville. Poto-Poto, avenue de la Paix.
               </p>
@@ -804,9 +812,9 @@ export default function App() {
 
           <div className="footer__bottom">
             <p>
-              © 2026 Mfoa. Maquette de démonstration : le lieu, les prix et les horaires sont fictifs.
-              Les quatre visuels de cette page ont été générés par IA et ne représentent pas
-              l’établissement.
+              © 2026 Mfoa. Maquette de démonstration : le lieu, les prix et les horaires sont
+              fictifs. Les quatre visuels de cette page ont été générés par IA et ne représentent
+              pas l’établissement.
             </p>
             <p>
               <a href="#haut">Retour en haut</a> · Fait à Brazzaville
