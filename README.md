@@ -4,6 +4,8 @@ Site vitrine de démonstration pour un café de spécialité fictif à Poto-Poto
 Réalisé avec **Vite + React**, sans dépendance d'interface : un seul fichier de styles
 (`src/index.css`) et une seule page (`src/App.jsx`).
 
+**En ligne :** https://mfoa.lobaconsulting.fr/ — voir [`DEPLOY.md`](DEPLOY.md) pour le déploiement.
+
 ## Lancer le projet
 
 ```bash
@@ -34,4 +36,7 @@ src/App.jsx         la page et ses données
 src/index.css       jetons de design + styles
 public/images/      hero.jpg, brunch.jpg, latte.jpg, patisserie.jpg (IA)
 PRODUCT.md          brief produit (contexte, positionnement, principes)
+DEPLOY.md           hébergement et procédure de mise en ligne
+deploy/             docker-compose.yml du conteneur nginx (versionné)
+scripts/deploy.ps1  build + envoi + vérification, en une commande
 ```
