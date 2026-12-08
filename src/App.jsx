@@ -1,6 +1,74 @@
 import { useEffect, useRef, useState } from 'react'
 
 /* --------------------------------------------------------------------------
+   Une photo se pose : la teinte du cliché tient le cadre, puis l'image arrive
+   en fondu. Le héros est exclu — il est le LCP, on ne l'anime pas.
+   -------------------------------------------------------------------------- */
+function Photo({
+  src,
+  avif,
+  width,
+  height,
+  alt = '',
+  eager = false,
+  shape = 'petal',
+  tone = 'terracotta',
+}) {
+  const ref = useRef(null)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    const img = ref.current
+    if (img?.complete && img.naturalWidth > 0) setReady(true)
+  }, [])
+
+  return (
+    <span className={`photo photo--${shape} photo--${tone}${ready ? ' is-ready' : ''}`}>
+      <span className="photo__placeholder" aria-hidden="true">
+        <span className="photo__placeholder-mark" />
+      </span>
+      <picture>
+        {avif ? <source type="image/avif" srcSet={avif} /> : null}
+        <img
+          ref={ref}
+          src={src}
+          width={width}
+          height={height}
+          alt={alt}
+          loading={eager ? 'eager' : 'lazy'}
+          fetchPriority={eager ? 'high' : undefined}
+          className="photo__img"
+          onLoad={() => setReady(true)}
+          onError={() => setReady(true)}
+        />
+      </picture>
+    </span>
+  )
+}
+
+function LogoMark({ className = '' }) {
+  return (
+    <svg
+      className={`logo-mark${className ? ` ${className}` : ''}`}
+      viewBox="0 0 48 48"
+      role="img"
+      aria-label="Symbole Mfoa"
+      focusable="false"
+    >
+      <path
+        className="logo-mark__bean"
+        d="M18.2 4.2C10.5 6.8 6.1 13.5 7 21.2c.8 7.1 5.1 12.7 11.6 15.3 5.7-3.2 9.3-9 9.5-15.8.2-7.4-3.3-13.9-9.9-16.5Z"
+      />
+      <path
+        className="logo-mark__leaf"
+        d="M25.2 40.5c1.7-12.6 8.8-24.4 19.2-33.3 1 12.6-3.1 23.1-11.9 29-2.5 1.7-4.9 3-7.3 4.3Z"
+      />
+      <path className="logo-mark__vein" d="M28.8 34.9c3.4-6 8.3-11.4 14.1-15.8" />
+    </svg>
+  )
+}
+
+/* --------------------------------------------------------------------------
    Données de la maison
    -------------------------------------------------------------------------- */
 
@@ -127,15 +195,6 @@ function IconPin({ className }) {
   )
 }
 
-function IconBean({ className }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <ellipse cx="12" cy="12" rx="6.4" ry="9" transform="rotate(38 12 12)" />
-      <path d="M7.6 16.4c2.2-1.1 6.6-5.5 8.8-8.8" />
-    </svg>
-  )
-}
-
 /* --------------------------------------------------------------------------
    Hooks
    -------------------------------------------------------------------------- */
@@ -178,6 +237,26 @@ function useScrolled(threshold = 24) {
   }, [threshold])
 
   return scrolled
+}
+
+function SectionTransition({ to, direction = 'left', motif = 'curve' }) {
+  return (
+    <div
+      className={`section-transition section-transition--${to} section-transition--${direction} reveal`}
+      aria-hidden="true"
+    >
+      <span className="section-transition__curve" />
+      {motif === 'flower' ? (
+        <span className="section-transition__flower">
+          <span className="section-transition__petal" />
+          <span className="section-transition__petal" />
+          <span className="section-transition__petal" />
+          <span className="section-transition__petal" />
+          <span className="section-transition__flower-core" />
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 /* --------------------------------------------------------------------------
@@ -289,9 +368,11 @@ export default function App() {
       <header className={`site-header${scrolled ? ' is-scrolled' : ''}`}>
         <div className="site-header__inner">
           <a className="wordmark" href="#haut" aria-label="Mfoa, retour en haut de page">
-            <span className="wordmark__name">Mfoa</span>
-            <span className="wordmark__dot" aria-hidden="true" />
-            <span className="wordmark__sub">Poto-Poto</span>
+            <LogoMark />
+            <span className="wordmark__lockup">
+              <span className="wordmark__name">Mfoa</span>
+              <span className="wordmark__sub">Café · Brunch</span>
+            </span>
           </a>
 
           <nav className="nav" aria-label="Navigation principale">
@@ -350,12 +431,15 @@ export default function App() {
         {/* -------------------------------------------------------------- Héros */}
         <section className="hero" id="haut">
           <div className="hero__bg" aria-hidden="true">
-            <img
+            <Photo
               src="/images/hero.jpg"
+              avif="/images/hero.avif"
               width="1000"
               height="1333"
               alt=""
-              fetchPriority="high"
+              eager
+              shape="orbit"
+              tone="cream"
             />
           </div>
 
@@ -455,10 +539,20 @@ export default function App() {
           </div>
         </section>
 
+        <SectionTransition to="forest" direction="right" motif="flower" />
+
         {/* ------------------------------------------------------------ La carte */}
         <section className="menu" id="carte" aria-labelledby="carte-title">
           <div className="menu__bg" aria-hidden="true">
-            <img src="/images/brunch.jpg" width="1000" height="1000" alt="" loading="lazy" />
+            <Photo
+              src="/images/brunch.jpg"
+              avif="/images/brunch.avif"
+              width="1000"
+              height="1000"
+              alt=""
+              shape="stone"
+              tone="ochre"
+            />
           </div>
 
           <div className="shell">
@@ -531,6 +625,8 @@ export default function App() {
           </div>
         </section>
 
+        <SectionTransition to="paper" direction="left" />
+
         {/* ------------------------------------------------------------ Galerie */}
         <section className="section spread" aria-labelledby="galerie-title">
           <div className="shell">
@@ -547,12 +643,14 @@ export default function App() {
             <div className="spread__grid">
               <figure className="spread__fig spread__fig--a reveal">
                 <div className="spread__frame">
-                  <img
+                  <Photo
                     src="/images/latte.jpg"
+                    avif="/images/latte.avif"
                     width="900"
                     height="1200"
-                    loading="lazy"
                     alt="Un barista verse le lait dans une tasse pour dessiner une rosette de latte art."
+                    shape="petal"
+                    tone="terracotta"
                   />
                 </div>
                 <figcaption className="spread__cap">
@@ -562,12 +660,14 @@ export default function App() {
 
               <figure className="spread__fig spread__fig--b reveal" style={{ '--delay': '100ms' }}>
                 <div className="spread__frame">
-                  <img
+                  <Photo
                     src="/images/brunch.jpg"
+                    avif="/images/brunch.avif"
                     width="1000"
                     height="1000"
-                    loading="lazy"
                     alt="Assiette de brunch : tartines au levain, avocat, œufs pochés, tomates rôties et plantain grillé, avec un latte."
+                    shape="leaf"
+                    tone="forest"
                   />
                 </div>
                 <figcaption className="spread__cap">
@@ -577,12 +677,14 @@ export default function App() {
 
               <figure className="spread__fig spread__fig--c reveal" style={{ '--delay': '160ms' }}>
                 <div className="spread__frame">
-                  <img
+                  <Photo
                     src="/images/patisserie.jpg"
+                    avif="/images/patisserie.avif"
                     width="1300"
                     height="975"
-                    loading="lazy"
                     alt="Comptoir de pâtisseries : croissants, brioches, cookies et tartes aux fruits tropicaux sous cloche."
+                    shape="ribbon"
+                    tone="ochre"
                   />
                 </div>
                 <figcaption className="spread__cap">
@@ -593,16 +695,20 @@ export default function App() {
           </div>
         </section>
 
+        <SectionTransition to="paper-2" direction="right" motif="flower" />
+
         {/* ------------------------------------------------------------ La maison */}
         <section className="house" id="maison" aria-labelledby="maison-title">
           <div className="house__grid">
             <div className="house__media reveal">
-              <img
+              <Photo
                 src="/images/patisserie.jpg"
+                avif="/images/patisserie.avif"
                 width="1300"
                 height="975"
-                loading="lazy"
                 alt="Pâtisseries et viennoiseries disposées sur le comptoir en bois du café."
+                shape="drop"
+                tone="terracotta-deep"
               />
             </div>
 
@@ -638,10 +744,20 @@ export default function App() {
           </div>
         </section>
 
+        <SectionTransition to="forest" direction="left" />
+
         {/* --------------------------------------------------------- Témoignages */}
         <section className="voices" aria-labelledby="voix-title">
           <div className="voices__bg" aria-hidden="true">
-            <img src="/images/patisserie.jpg" width="1300" height="975" alt="" loading="lazy" />
+            <Photo
+              src="/images/patisserie.jpg"
+              avif="/images/patisserie.avif"
+              width="1300"
+              height="975"
+              alt=""
+              shape="leaf"
+              tone="forest"
+            />
           </div>
 
           <div className="shell">
@@ -672,6 +788,8 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <SectionTransition to="paper" direction="right" motif="flower" />
 
         {/* --------------------------------------------------------- Nous trouver */}
         <section className="section visit" id="lieu" aria-labelledby="lieu-title">
@@ -755,21 +873,32 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <SectionTransition to="forest-2" direction="left" />
       </main>
 
       {/* ------------------------------------------------------------ Pied de page */}
       <footer className="site-footer" inert={navOpen}>
         <div className="footer__bg" aria-hidden="true">
-          <img src="/images/latte.jpg" width="900" height="1200" alt="" loading="lazy" />
+          <Photo
+            src="/images/latte.jpg"
+            avif="/images/latte.avif"
+            width="900"
+            height="1200"
+            alt=""
+            shape="ribbon"
+            tone="ochre"
+          />
         </div>
 
         <div className="shell">
           <div className="footer__top">
             <div className="footer__brand">
               <p className="footer__wordmark">
-                Mfoa
-                <IconBean className="footer__bean" />
+                <LogoMark />
+                <span>Mfoa</span>
               </p>
+              <p className="footer__subline">Café · Brunch</p>
               <p className="footer__tag">
                 Café de spécialité et brunch, torréfiés à Brazzaville. Poto-Poto, avenue de la Paix.
               </p>
